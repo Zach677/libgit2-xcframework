@@ -16,8 +16,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "libgit2",
-            url: "https://github.com/Zach677/libgit2-xcframework/releases/download/upstream.49e408b3208b.1/libgit2.xcframework.zip",
-            checksum: "b22c5119dae96dad5b65bd24a073ad2edbc9a65c1ea66f176576b189257c96ed"
+            url: "https://github.com/Zach677/libgit2-xcframework/releases/download/upstream.49e408b3208b.2/libgit2.xcframework.zip",
+            checksum: "25c738ec24ee80caf255d1d8e63f2e30765eb1d304959f2c6a9533e18ca6bf6f"
         ),
         .target(
             name: "Clibgit2",
