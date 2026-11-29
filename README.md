@@ -30,7 +30,7 @@ Requires Xcode, CMake, and Ninja (`brew install cmake ninja`).
 ./Script/test.sh
 ```
 
-`Script/build.sh` places an unzipped copy in `BinaryTarget/libgit2.xcframework` (gitignored). When present, `Package.swift` uses that local archive instead of downloading a published release.
+`Script/build.sh` places an unzipped copy in `BinaryTarget/libgit2.xcframework` (gitignored). `Script/test.sh` temporarily switches `Package.swift` to that local archive during testing and restores `Package.swift` on exit, keeping the published manifest free of filesystem checks.
 
 ## CI
 
