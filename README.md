@@ -6,11 +6,11 @@ Static `libgit2.xcframework` packaged for Swift Package Manager, exposing the C 
 
 - **Upstream**: pinned to the `libgit2` 1.9.x series (`Upstream.versions`).
 - **Transport**: HTTPS only through Apple `SecureTransport` (TLS), `CommonCrypto` (SHA-256), and `CollisionDetection` (SHA-1). SSH (`libssh2` + OpenSSL) is deferred to v2.
-- **Platforms (arm64)**:
-  - iOS (`iphoneos`, 15.0+)
-  - iOS Simulator (`iphonesimulator`, 15.0+)
-  - macOS (`macosx`, 12.0+)
-  - Mac Catalyst (`maccatalyst`, 15.0+)
+- **Platforms**:
+  - iOS (`iphoneos`, 15.0+, `arm64`)
+  - iOS Simulator (`iphonesimulator`, 15.0+, `arm64` + `x86_64`)
+  - macOS (`macosx`, 12.0+, `arm64` + `x86_64`)
+  - Mac Catalyst (`maccatalyst`, 15.0+, `arm64` + `x86_64`)
 - **System dependencies**: `libz`, `libiconv`, `CoreFoundation`, `Security` (linked from Apple SDKs; no vendored TLS or zlib).
 
 ## Usage

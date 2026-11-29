@@ -28,9 +28,9 @@ fi
 
 test_build() {
     local scheme="$1" destination="$2" log_file status=0
-    echo "[*] building $scheme for $destination (arm64)"
+    echo "[*] building $scheme for $destination"
     log_file=$(mktemp)
-    xcodebuild -scheme "$scheme" -destination "$destination" ARCHS=arm64 -derivedDataPath DerivedData build >"$log_file" 2>&1 || status=$?
+    xcodebuild -scheme "$scheme" -destination "$destination" -derivedDataPath DerivedData build >"$log_file" 2>&1 || status=$?
     if [ "$status" -ne 0 ]; then
         echo "[!] xcodebuild failed ($status) for $scheme / $destination:" >&2
         tail -n 100 "$log_file" >&2

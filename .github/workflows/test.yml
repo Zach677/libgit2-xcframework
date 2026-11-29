@@ -34,8 +34,8 @@ jobs:
       - name: Build static and dynamic products
         run: |
           set -o pipefail
-          xcodebuild -scheme Clibgit2 -destination "${{ matrix.destination }}" ARCHS=arm64 build | xcbeautify
-          xcodebuild -scheme Clibgit2Dynamic -destination "${{ matrix.destination }}" ARCHS=arm64 build | xcbeautify
+          xcodebuild -scheme Clibgit2 -destination "${{ matrix.destination }}" build | xcbeautify
+          xcodebuild -scheme Clibgit2Dynamic -destination "${{ matrix.destination }}" build | xcbeautify
 
   test:
     runs-on: macos-latest

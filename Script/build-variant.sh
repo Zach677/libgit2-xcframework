@@ -4,7 +4,7 @@ set -euo pipefail
 # Builds libgit2 for one xcframework variant.
 # Usage: ./Script/build-variant.sh <variant> <output_dir>
 #
-# Variants: macosx, maccatalyst, iphoneos, iphonesimulator (arm64).
+# Variants: macosx, maccatalyst, iphonesimulator (arm64 + x86_64), iphoneos (arm64).
 
 cd "$(dirname "$0")/.."
 if [ ! -f .root ]; then
@@ -22,10 +22,10 @@ if [ -z "$VARIANT" ] || [ -z "$OUTPUT_DIR" ]; then
 fi
 
 case "$VARIANT" in
-macosx)          SYSTEM_NAME=Darwin SDK=macosx          ARCHS="arm64" MIN_VERSION=12.0 ;;
-maccatalyst)     SYSTEM_NAME=Darwin SDK=macosx          ARCHS="arm64" MIN_VERSION=15.0 ;;
-iphoneos)        SYSTEM_NAME=iOS    SDK=iphoneos        ARCHS="arm64" MIN_VERSION=15.0 ;;
-iphonesimulator) SYSTEM_NAME=iOS    SDK=iphonesimulator ARCHS="arm64" MIN_VERSION=15.0 ;;
+macosx)          SYSTEM_NAME=Darwin SDK=macosx          ARCHS="arm64 x86_64" MIN_VERSION=12.0 ;;
+maccatalyst)     SYSTEM_NAME=Darwin SDK=macosx          ARCHS="arm64 x86_64" MIN_VERSION=15.0 ;;
+iphoneos)        SYSTEM_NAME=iOS    SDK=iphoneos        ARCHS="arm64"        MIN_VERSION=15.0 ;;
+iphonesimulator) SYSTEM_NAME=iOS    SDK=iphonesimulator ARCHS="arm64 x86_64" MIN_VERSION=15.0 ;;
 *)
     echo "[!] unknown variant: $VARIANT" >&2
     exit 1
