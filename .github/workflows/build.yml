@@ -1,0 +1,260 @@
+name: Build libgit2
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: "Upstream source: 'pinned' (Upstream.versions) or 'latest' (newest 1.9.x)"
+        required: false
+        type: choice
+        options: [pinned, latest]
+        default: pinned
+      package_version:
+        description: "Semantic package release tag (e.g. 0.1.0). Leave empty for next patch."
+        required: false
+        type: string
+        default: ""
+      skip_release:
+        description: "Build and verify only; publish nothing"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 5 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-libgit2
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: macos-latest
+    outputs:
+      build_needed: ${{ steps.plan.outputs.build_needed }}
+      storage_tag: ${{ steps.plan.outputs.storage_tag }}
+      package_tag: ${{ steps.plan.outputs.package_tag }}
+      upstream_versions: ${{ steps.plan.outputs.upstream_versions }}
+      skip_release: ${{ github.event.inputs.skip_release || 'false' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve upstream and pick tags
+        id: plan
+        env:
+          REQUESTED_UPSTREAM: ${{ github.event.inputs.upstream }}
+          REQUESTED_PACKAGE_VERSION: ${{ github.event.inputs.package_version }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+
+          if [ "$REQUESTED_UPSTREAM" = "latest" ] || [ "$EVENT_NAME" = "schedule" ]; then
+            ./Script/resolve-upstream.sh latest --write
+          fi
+          source ./Upstream.versions
+          echo "[*] libgit2 $LIBGIT2_VERSION ($LIBGIT2_REF)"
+
+          STORAGE_TAG=$(./Script/next-tag.sh upstream)
+          echo "[*] storage tag: $STORAGE_TAG"
+
+          if [ -n "$REQUESTED_PACKAGE_VERSION" ]; then
+            if ! echo "$REQUESTED_PACKAGE_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "[!] package_version must be semantic (e.g. 0.1.0)" >&2
+              exit 1
+            fi
+            if ./Script/next-tag.sh exists "$REQUESTED_PACKAGE_VERSION"; then
+              echo "[!] package tag $REQUESTED_PACKAGE_VERSION already exists on origin" >&2
+              exit 1
+            fi
+            PACKAGE_TAG="$REQUESTED_PACKAGE_VERSION"
+          else
+            PACKAGE_TAG=$(./Script/next-tag.sh package)
+          fi
+          echo "[*] package tag: $PACKAGE_TAG"
+
+          BUILD_NEEDED=true
+          if [ "$EVENT_NAME" = "schedule" ] && [ "${STORAGE_TAG##*.}" != "1" ]; then
+            echo "[*] ${LIBGIT2_REF:0:12} already published, nothing to build"
+            BUILD_NEEDED=false
+            # Prevent GitHub Actions from disabling scheduled workflows after 60 days of inactivity.
+            HEAD_TS=$(git log -1 --format=%ct)
+            NOW_TS=$(date +%s)
+            AGE_DAYS=$(( (NOW_TS - HEAD_TS) / 86400 ))
+            if [ "$AGE_DAYS" -ge 45 ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "github-actions[bot]@users.noreply.github.com"
+              git commit --allow-empty -m "chore: keep scheduled builds active [skip ci]"
+              git push origin "HEAD:${GITHUB_REF_NAME:-main}"
+            fi
+          fi
+
+          echo "build_needed=$BUILD_NEEDED" >> "$GITHUB_OUTPUT"
+          echo "storage_tag=$STORAGE_TAG" >> "$GITHUB_OUTPUT"
+          echo "package_tag=$PACKAGE_TAG" >> "$GITHUB_OUTPUT"
+          {
+            echo "upstream_versions<<UPSTREAM_EOF"
+            cat ./Upstream.versions
+            echo "UPSTREAM_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build_needed == 'true'
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos, ios]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Setup build tools
+        run: brew install cmake ninja
+
+      - name: Pin upstream
+        env:
+          UPSTREAM_VERSIONS: ${{ needs.plan.outputs.upstream_versions }}
+        run: printf '%s\n' "$UPSTREAM_VERSIONS" > Upstream.versions
+
+      - name: Build ${{ matrix.platform }}
+        run: ./Script/build-platform.sh ${{ matrix.platform }} ./build/dest
+
+      - name: Pack artifacts
+        run: tar -cf build-${{ matrix.platform }}.tar -C build/dest .
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.platform }}
+          path: build-${{ matrix.platform }}.tar
+          retention-days: 1
+
+  verify:
+    needs: [plan, build]
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install xcbeautify
+        run: brew install xcbeautify
+
+      - name: Pin upstream
+        env:
+          UPSTREAM_VERSIONS: ${{ needs.plan.outputs.upstream_versions }}
+        run: printf '%s\n' "$UPSTREAM_VERSIONS" > Upstream.versions
+
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ./build/tarballs
+          merge-multiple: true
+
+      - name: Unpack artifacts
+        run: |
+          mkdir -p ./build/dest
+          for tarball in ./build/tarballs/*.tar; do
+            tar -xf "$tarball" -C ./build/dest
+          done
+          find ./build/dest -name '*.a' -exec lipo -info {} \;
+
+      - name: Merge xcframework and render Package.swift
+        env:
+          STORAGE_TAG: ${{ needs.plan.outputs.storage_tag }}
+        run: |
+          set -euo pipefail
+          ./Script/merge-xcframework.sh ./build/dest ./build/libgit2.xcframework.zip
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${STORAGE_TAG}/libgit2.xcframework.zip"
+          ./Script/build-manifest.sh ./build/libgit2.xcframework.zip "$DOWNLOAD_URL"
+          swift package dump-package > /dev/null
+
+      - name: Build all four platforms and run HTTPS clone tests
+        run: ./Script/test.sh
+
+      - name: Upload verified xcframework
+        uses: actions/upload-artifact@v4
+        with:
+          name: libgit2-xcframework
+          path: ./build/libgit2.xcframework.zip
+          retention-days: 7
+
+  release:
+    needs: [plan, verify]
+    if: needs.plan.outputs.skip_release != 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download verified xcframework
+        uses: actions/download-artifact@v4
+        with:
+          name: libgit2-xcframework
+          path: .
+
+      - name: Pin upstream and render Package.swift
+        env:
+          STORAGE_TAG: ${{ needs.plan.outputs.storage_tag }}
+          UPSTREAM_VERSIONS: ${{ needs.plan.outputs.upstream_versions }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$UPSTREAM_VERSIONS" > Upstream.versions
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${STORAGE_TAG}/libgit2.xcframework.zip"
+          ./Script/build-manifest.sh ./libgit2.xcframework.zip "$DOWNLOAD_URL"
+          swift package dump-package > /dev/null
+
+      - name: Publish storage release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.plan.outputs.storage_tag }}
+          name: ${{ needs.plan.outputs.storage_tag }}
+          body: |
+            Binary storage for `${{ needs.plan.outputs.package_tag }}` (verified across macOS, Mac Catalyst, iOS, iOS Simulator, and HTTPS clone tests).
+          draft: false
+          prerelease: false
+          files: |
+            libgit2.xcframework.zip
+
+      - name: Commit Package.swift
+        id: commit
+        env:
+          PACKAGE_TAG: ${{ needs.plan.outputs.package_tag }}
+          STORAGE_TAG: ${{ needs.plan.outputs.storage_tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Package.swift Upstream.versions
+          git commit -m "chore: publish $PACKAGE_TAG ($STORAGE_TAG)" || echo "No changes to commit"
+          git pull --rebase origin "${GITHUB_REF_NAME:-main}"
+          git push origin "HEAD:${GITHUB_REF_NAME:-main}"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish package release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.plan.outputs.package_tag }}
+          name: ${{ needs.plan.outputs.package_tag }}
+          target_commitish: ${{ steps.commit.outputs.sha }}
+          body: |
+            Clibgit2 package release. Binary archive lives in `${{ needs.plan.outputs.storage_tag }}`.
+          draft: false
+          prerelease: false

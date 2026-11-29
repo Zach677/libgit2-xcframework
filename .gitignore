@@ -1,0 +1,7 @@
+.DS_Store
+.build/
+.swiftpm/
+BinaryTarget/
+build/
+DerivedData/
+*.xcframework.zip

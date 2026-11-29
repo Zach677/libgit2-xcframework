@@ -1,0 +1,53 @@
+// swift-tools-version: 6.0
+
+import Foundation
+import PackageDescription
+
+// Script/build.sh leaves a freshly built xcframework in BinaryTarget/ (gitignored).
+// Prefer it when present so local builds and pre-release CI jobs test the new archive
+// before publishing a release tag.
+let localXCFramework = "BinaryTarget/libgit2.xcframework"
+let localXCFrameworkExists = FileManager.default.fileExists(
+    atPath: URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .appendingPathComponent(localXCFramework)
+        .path
+)
+
+let libgit2Target: Target = localXCFrameworkExists
+    ? .binaryTarget(name: "libgit2", path: localXCFramework)
+    : .binaryTarget(
+        name: "libgit2",
+        url: "__DOWNLOAD_URL__",
+        checksum: "__CHECKSUM__"
+    )
+
+let package = Package(
+    name: "libgit2-xcframework",
+    platforms: [
+        .macOS(.v12),
+        .iOS(.v15),
+        .macCatalyst(.v15),
+    ],
+    products: [
+        .library(name: "Clibgit2", targets: ["Clibgit2"]),
+        .library(name: "Clibgit2Dynamic", type: .dynamic, targets: ["Clibgit2"]),
+    ],
+    targets: [
+        libgit2Target,
+        .target(
+            name: "Clibgit2",
+            dependencies: ["libgit2"],
+            linkerSettings: [
+                .linkedLibrary("z"),
+                .linkedLibrary("iconv"),
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("Security"),
+            ]
+        ),
+        .testTarget(
+            name: "Clibgit2Tests",
+            dependencies: ["Clibgit2"]
+        ),
+    ]
+)

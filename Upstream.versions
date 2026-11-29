@@ -1,0 +1,15 @@
+# Pinned upstream source used to build libgit2.xcframework.
+# The SHA pin is a full 40-character lowercase commit hash.
+#
+# v1 is HTTPS-only (SecureTransport + CommonCrypto + CollisionDetection, SSH disabled).
+# Everything libgit2 needs beyond its own bundled deps (xdiff, llhttp, sha1dc) comes
+# from the Apple SDKs (zlib, iconv, Security, CoreFoundation, CommonCrypto).
+#
+# "latest" moves only within the pinned major.minor series (1.9.x): moving to 2.0
+# requires a manual update after reviewing API and CMake option changes.
+#
+# Re-pin with: ./Script/resolve-upstream.sh latest --write
+
+LIBGIT2_REPO=https://github.com/libgit2/libgit2.git
+LIBGIT2_VERSION=1.9.7
+LIBGIT2_REF=49e408b3208bc3093757a1c2db938d3590f3f412
