@@ -11,5 +11,5 @@
 # Re-pin with: ./Script/resolve-upstream.sh latest --write
 
 LIBGIT2_REPO=https://github.com/libgit2/libgit2.git
-LIBGIT2_VERSION=1.9.7
-LIBGIT2_REF=49e408b3208bc3093757a1c2db938d3590f3f412
+LIBGIT2_VERSION=1.9.8
+LIBGIT2_REF=22ebbe6b04048de51b74d4735de48503f9f3a7b6
